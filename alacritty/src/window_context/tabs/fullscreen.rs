@@ -96,6 +96,17 @@ impl FullscreenState {
     }
 }
 
+/// Whether the minimized `window` is maximized again when it is restored, which winit does not
+/// tell of a minimized window on Windows.
+pub fn restores_maximized(window: &Window) -> bool {
+    #[cfg(windows)]
+    if windows::restores_maximized(window) {
+        return true;
+    }
+    let _ = window;
+    false
+}
+
 /// Make a switch to or from fullscreen asked for of `ctx` right before it is drawn, and take in
 /// the resize that makes now, rather than after winit hands it over, for the frame drawn next to
 /// be at the window's new size.
@@ -344,6 +355,7 @@ mod windows {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetWindowPlacement, SW_SHOWMAXIMIZED, SW_SHOWNORMAL, SetWindowPlacement, WINDOWPLACEMENT,
+        WPF_RESTORETOMAXIMIZED,
     };
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use winit::window::{Fullscreen, Window};
@@ -380,6 +392,12 @@ mod windows {
     /// Wait for the DWM's next composition, for what follows to be done by the one after.
     pub fn flush() {
         unsafe { DwmFlush() };
+    }
+
+    /// Whether the minimized window is maximized again when it is restored.
+    pub fn restores_maximized(window: &Window) -> bool {
+        let placement = hwnd(window).and_then(placement);
+        placement.is_some_and(|placement| placement.flags & WPF_RESTORETOMAXIMIZED != 0)
     }
 
     /// The window's handle.

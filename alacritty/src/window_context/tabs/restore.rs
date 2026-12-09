@@ -13,7 +13,7 @@ use std::{fs, io};
 use crossfont::Size as FontSize;
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
-use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event_loop::EventLoopProxy;
 
 use alacritty_terminal::event::EventListener;
@@ -300,8 +300,16 @@ pub fn kept<W>(closed: Vec<(Instant, W)>, now: Instant, last_whole: bool) -> Vec
 pub fn capture(ctx: &WindowContext, level: RestoreSession) -> Window {
     let window = &ctx.display.window;
     let scale = window.scale_factor;
-    let size = window.inner_size().to_logical::<f32>(scale);
     let winit = window.winit();
+    // Windows parks a minimized window at (-32000, -32000), with no size and not maximized: it
+    // keeps the size it last had, and is placed where a new window would be.
+    let minimized = cfg!(windows) && winit.is_minimized() == Some(true);
+    let size = if minimized {
+        let size = &ctx.display.size_info;
+        PhysicalSize::new(size.width(), size.height()).to_logical::<f32>(scale)
+    } else {
+        window.inner_size().to_logical::<f32>(scale)
+    };
     let tabs = &ctx.display.tabs;
     let points = |size: FontSize| size.as_pt() / scale as f32;
     let text = |grid: &Grid<Cell>| (level == RestoreSession::Text).then(|| history(grid));
@@ -360,8 +368,12 @@ pub fn capture(ctx: &WindowContext, level: RestoreSession) -> Window {
 
     Window {
         size: (size.width, size.height),
-        position: winit.outer_position().ok().map(|position| (position.x, position.y)),
-        maximized: window.is_maximized(),
+        position: (!minimized)
+            .then(|| winit.outer_position().ok())
+            .flatten()
+            .map(|position| (position.x, position.y)),
+        maximized: window.is_maximized()
+            || minimized && super::fullscreen::restores_maximized(winit),
         fullscreen: winit.fullscreen().is_some(),
         active: tabs.active.min(saved_tabs.len() - 1),
         tabs: saved_tabs,
@@ -487,15 +499,51 @@ pub fn install(
     }
 }
 
-/// Give `window` the size, place and state of `saved`.
+/// Give `window` the size, place and state of `saved`, unless its place is on no display, where
+/// the window stays as its startup mode opened it.
 fn apply_geometry(window: &DisplayWindow, saved: &Window) {
-    let size = LogicalSize::new(saved.size.0, saved.size.1);
-    window.request_inner_size(size.to_physical(window.scale_factor));
-    if let Some((x, y)) = saved.position {
-        window.winit().set_outer_position(PhysicalPosition::new(x, y));
+    let size = LogicalSize::new(saved.size.0, saved.size.1).to_physical(window.scale_factor);
+    let displays = window.winit().available_monitors().map(|monitor| Monitor {
+        position: (monitor.position().x, monitor.position().y),
+        size: (monitor.size().width, monitor.size().height),
+    });
+    let displays: Vec<_> = displays.collect();
+    match saved.position {
+        Some(position) if !on_a_display(position, size, &displays) => {
+            info!("Not restoring the window at {position:?}, which is on no display");
+        },
+        position => {
+            window.request_inner_size(size);
+            if let Some((x, y)) = position {
+                window.winit().set_outer_position(PhysicalPosition::new(x, y));
+            }
+            window.set_maximized(saved.maximized);
+        },
     }
-    window.set_maximized(saved.maximized);
     window.set_fullscreen(saved.fullscreen);
+}
+
+/// A display's place and size, in physical pixels.
+#[derive(Clone, Copy, Debug)]
+struct Monitor {
+    position: (i32, i32),
+    size: (u32, u32),
+}
+
+/// Whether a window at `position` and `size` covers some of one of the `displays`, or there are
+/// none to tell.
+fn on_a_display(position: (i32, i32), size: PhysicalSize<u32>, displays: &[Monitor]) -> bool {
+    // Spans of a window at least a pixel large, which an i32 position and a u32 size can't
+    // overflow in an i64.
+    let span =
+        |start: i32, length: u32| (i64::from(start), i64::from(start) + i64::from(length.max(1)));
+    let overlap = |(a, b): (i64, i64), (c, d): (i64, i64)| a < d && c < b;
+    let (x, y) = (span(position.0, size.width), span(position.1, size.height));
+    displays.is_empty()
+        || displays.iter().any(|display| {
+            overlap(x, span(display.position.0, display.size.0))
+                && overlap(y, span(display.position.1, display.size.1))
+        })
 }
 
 /// A saved text size of `points`, within the bounds of a zoom of text `configured` points large;
@@ -985,5 +1033,31 @@ mod tests {
         assert_eq!(closed.iter().map(|(_, w)| *w).collect::<Vec<_>>(), vec![2, 3]);
         remember(&mut closed, now + Duration::from_secs(10), None);
         assert!(closed.is_empty());
+    }
+
+    #[test]
+    fn windows_on_no_display_are_not_placed() {
+        let monitor = |x, y, width, height| Monitor { position: (x, y), size: (width, height) };
+        // A laptop's display, with another to its left.
+        let displays = [monitor(0, 0, 1920, 1080), monitor(-2560, -200, 2560, 1440)];
+        let size = PhysicalSize::new(800, 600);
+        let on = |x, y| on_a_display((x, y), size, &displays);
+
+        assert!(on(40, 30));
+        assert!(on(-1000, -100));
+        // Partly off a display, still to be dragged back.
+        assert!(on(1800, 1000));
+        assert!(on(-700, -700));
+
+        // Where Windows parks minimized windows, and beyond every display's edge.
+        assert!(!on(-32000, -32000));
+        assert!(!on(1920, 0));
+        assert!(!on(0, 1080));
+        assert!(!on(-800, -800));
+        assert!(!on(i32::MAX, i32::MAX));
+        assert!(!on_a_display((-32000, -32000), PhysicalSize::new(0, 0), &displays));
+
+        // Without displays to tell, the window is placed as saved.
+        assert!(on_a_display((-32000, -32000), size, &[]));
     }
 }
