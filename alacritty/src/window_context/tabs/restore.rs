@@ -316,7 +316,7 @@ pub fn capture(ctx: &WindowContext, level: RestoreSession) -> Window {
 
     // Where the program in the foreground of a terminal is.
     #[cfg(not(windows))]
-    let cwd = |fd, pid| crate::daemon::foreground_process_path(fd, pid).ok();
+    let cwd = |fd, pid| alacritty_terminal::tty::foreground_process_path(fd, pid).ok();
 
     // The live terminal's state is the window's.
     let configured = ctx.config.font.size().scale(scale as f32);
