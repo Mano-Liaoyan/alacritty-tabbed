@@ -27,7 +27,7 @@ use super::fonts::{self, Family};
 use super::paint::{BLACK, Layer, Palette, Rect, mix};
 use super::profiles::{self, Profile, Profiles};
 use super::text::UiFont;
-use super::{icons, platform};
+use super::{icons, platform, update};
 
 mod picker;
 mod rows;
@@ -236,6 +236,8 @@ enum Target {
     Well(Field),
     Picker(Part),
     Toggle(Toggle),
+    /// Button that looks for a newer release, or installs it.
+    Update,
     /// Well of the tab bar's logo, which opens the logo picker.
     Brand,
     Row(usize),
@@ -273,7 +275,7 @@ fn well(field: Rect, layout: &Layout) -> Rect {
 /// The lines of a row's description, wrapped beside its control, three at most.
 fn description_lines(row: Row, rect: Rect, control: Rect, layout: &Layout) -> Vec<String> {
     let room = (control.x - layout.px(32.) - rect.x).max(layout.px(40.));
-    let mut lines = wrap(row.description(), room, |text| layout.font.width(text, false));
+    let mut lines = wrap(&row.description(), room, |text| layout.font.width(text, false));
     if lines.len() > 3 {
         let rest = lines.split_off(2).join(" ");
         lines.push(rest);
@@ -697,6 +699,7 @@ impl Target {
                 | Target::Well(_)
                 | Target::Menu(_)
                 | Target::Toggle(_)
+                | Target::Update
                 | Target::Brand
                 | Target::Field(_)
                 | Target::Browse(_)
@@ -941,6 +944,12 @@ impl Settings {
         let cell = hex.max(font.width("CellBackground", false) + px(24.));
         let name = px(120.).max(font.width("Alacritty", false) + px(24.));
         let count = px(64.).max(font.width("-10000", false) + px(24.));
+        // The update button fits the longest thing it says.
+        let update_width = ["Check now", "Downloading…", "Restarting…"]
+            .iter()
+            .map(|label| font.width(label, true))
+            .fold(px(96.), f32::max)
+            + px(28.);
         let menu = |row: Row| {
             let widest = row.menu().iter().map(|name| font.width(name, false)).fold(0., f32::max);
             px(160.).max(widest.ceil() + px(44.))
@@ -996,6 +1005,7 @@ impl Settings {
                             control_at(rect, corner_widths.iter().sum::<f32>() + px(6.), px(30.))
                         },
                         (Row::UiFont, _) => control_at(rect, px(240.), px(30.)),
+                        (Row::Update, _) => control_at(rect, update_width, px(30.)),
                         (Row::UiFontSize, _) => control_at(rect, size_width + px(22.), px(30.)),
                         (Row::Opacity | Row::Gap, _) => {
                             let slider = control_at(rect, px(200.) + px(12.) + value, px(30.));
@@ -1105,6 +1115,7 @@ impl Settings {
                         Row::Opacity => buttons.push((Target::Opacity, control)),
                         Row::Gap => buttons.push((Target::Gap, control)),
                         Row::LogoIcon => buttons.push((Target::Brand, control)),
+                        Row::Update => buttons.push((Target::Update, control)),
                         Row::Key(key) if !row.menu().is_empty() => {
                             buttons.push((Target::Menu(key), control))
                         },
@@ -1842,6 +1853,7 @@ impl Settings {
                     self.touched();
                 }
             },
+            Target::Update => update::press(),
             Target::Toggle(toggle) => {
                 toggle.flip(&mut self.edited);
                 // The logo's text cannot be typed while it is hidden.
@@ -2816,6 +2828,23 @@ impl Settings {
                     continue;
                 },
                 Target::Browse(_) => ("Browse…", palette.foreground, false),
+                // Filled with the terminal's blue while it installs a newer release, as the main
+                // action, and dimmed while it is busy.
+                Target::Update => {
+                    let status = update::status();
+                    if status.busy() {
+                        (status.action(), palette.muted, false)
+                    } else if status.offered() {
+                        let primary = palette.primary;
+                        let fill =
+                            if hovered { mix(primary, super::paint::WHITE, 0.12) } else { primary };
+                        layer.rounded(rect, layout.radius(8.), fill);
+                        center(layer, rect, status.action(), Palette::on(fill), true);
+                        continue;
+                    } else {
+                        (status.action(), palette.foreground, false)
+                    }
+                },
                 Target::Reset if self.enabled(target) => ("Reset", palette.foreground, false),
                 // Cancel is tinted with the terminal's red, and Save, once there is something to
                 // save, filled with its blue, as the main action.

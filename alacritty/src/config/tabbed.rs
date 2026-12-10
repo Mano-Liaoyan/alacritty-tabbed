@@ -47,6 +47,9 @@ pub struct TabbedConfig {
 
     /// The logo and names at the left of the tab bar.
     pub brand: Brand,
+
+    /// Look for a newer release of Alacritty Tabbed on GitHub at start and once a day.
+    pub check_for_updates: bool,
 }
 
 impl Default for TabbedConfig {
@@ -64,6 +67,7 @@ impl Default for TabbedConfig {
             wheel_zoom: true,
             restore_session: Default::default(),
             brand: Default::default(),
+            check_for_updates: true,
         }
     }
 }
@@ -162,6 +166,7 @@ pane_highlight = \"#FF9500\"",
     fn bar_session_and_brand_keys_default() {
         let tabbed = UiConfig::default().tabbed;
         assert!(tabbed.pin_tab_bar && tabbed.wheel_zoom && tabbed.icon_tiles);
+        assert!(tabbed.check_for_updates);
         assert_eq!(tabbed.restore_session, RestoreSession::Off);
         let brand = &tabbed.brand;
         assert!(brand.show);
@@ -187,6 +192,7 @@ restore_session = \"{text}\""
         let text = "[tabbed]
 pin_tab_bar = false
 wheel_zoom = false
+check_for_updates = false
 [tabbed.brand]
 show =                     false
 icon = \"bundled:opensuse\"
@@ -194,6 +200,7 @@ title = \"\"
 ";
         let tabbed = config(text).tabbed;
         assert!(!tabbed.pin_tab_bar && !tabbed.wheel_zoom && !tabbed.brand.show);
+        assert!(!tabbed.check_for_updates);
         assert_eq!((&*tabbed.brand.icon, &*tabbed.brand.title), ("bundled:opensuse", ""));
         // Keys left out keep their defaults.
         assert_eq!(tabbed.brand.subtitle, "{host}");

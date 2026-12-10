@@ -2,10 +2,13 @@
 //! `alacritty.toml` that [`upstream::KEYS`] lists, each named at the left with its control at the
 //! right.
 
+use std::borrow::Cow;
+
 use crate::config::tabbed::RestoreSession;
 
 use super::super::app_settings::AppSettings;
 use super::super::app_settings::upstream::{self, KEYS, Kind};
+use super::super::update;
 use super::Field;
 
 /// Page of the dialog.
@@ -66,10 +69,11 @@ impl Page {
     /// its title.
     fn own_sections(self) -> &'static [Section] {
         match self {
-            Page::General => &[Section { title: "Startup", rows: &[Row::Restore] }, Section {
-                title: "Behaviour",
-                rows: &[Row::Pin, Row::WheelZoom],
-            }],
+            Page::General => &[
+                Section { title: "Startup", rows: &[Row::Restore] },
+                Section { title: "Behaviour", rows: &[Row::Pin, Row::WheelZoom] },
+                Section { title: "Updates", rows: &[Row::Update, Row::CheckUpdates] },
+            ],
             Page::Window => &[Section { title: "Window", rows: &[] }, Section {
                 title: "Background",
                 rows: &[Row::Opacity],
@@ -161,6 +165,8 @@ pub enum Toggle {
     Logo,
     Pin,
     WheelZoom,
+    /// Looking for a newer release at start and once a day.
+    CheckUpdates,
     /// A key of `alacritty.toml`.
     Key(u8),
 }
@@ -174,6 +180,7 @@ impl Toggle {
             Toggle::Logo => settings.brand.show,
             Toggle::Pin => settings.pin_tab_bar,
             Toggle::WheelZoom => settings.wheel_zoom,
+            Toggle::CheckUpdates => settings.check_for_updates,
             Toggle::Key(key) => settings.upstream[usize::from(key)].on,
         }
     }
@@ -186,6 +193,7 @@ impl Toggle {
             Toggle::Logo => &mut settings.brand.show,
             Toggle::Pin => &mut settings.pin_tab_bar,
             Toggle::WheelZoom => &mut settings.wheel_zoom,
+            Toggle::CheckUpdates => &mut settings.check_for_updates,
             Toggle::Key(key) => &mut settings.upstream[usize::from(key)].on,
         };
         *on ^= true;
@@ -222,6 +230,9 @@ pub enum Row {
     Restore,
     Pin,
     WheelZoom,
+    /// The version, whether a newer one is out, and a button to look or update.
+    Update,
+    CheckUpdates,
     Corners,
     UiFont,
     UiFontSize,
@@ -245,6 +256,8 @@ impl Row {
             Row::Pin => "Always show tab bar",
             Row::WheelZoom if cfg!(target_os = "macos") => "⌘+scroll zooms text",
             Row::WheelZoom => "Ctrl+scroll zooms text",
+            Row::Update => "Version",
+            Row::CheckUpdates => "Check for updates",
             Row::Corners => "Corners",
             Row::UiFont => "Interface font",
             Row::UiFontSize => "Font size",
@@ -261,8 +274,9 @@ impl Row {
         }
     }
 
-    pub fn description(self) -> &'static str {
-        match self {
+    pub fn description(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
+            Row::Update => return update::status().summary().into(),
             Row::Restore => "Reopen windows and tabs at start",
             Row::Pin => "Off: it slides in at the top edge",
             Row::WheelZoom => "Of the focused pane; not saved",
@@ -278,8 +292,9 @@ impl Row {
             Row::Logo => "Top left of the tab bar",
             Row::LogoIcon => "Alacritty Tabbed's, Alacritty's, a bundled logo or none",
             Row::LogoText => "{host} is this computer's name",
+            Row::CheckUpdates => "At start and once a day, from GitHub",
             Row::Key(key) => KEYS[usize::from(key)].description,
-        }
+        })
     }
 
     /// The key of `alacritty.toml` the row edits.
@@ -295,6 +310,7 @@ impl Row {
         match self {
             Row::Pin => Some(Toggle::Pin),
             Row::WheelZoom => Some(Toggle::WheelZoom),
+            Row::CheckUpdates => Some(Toggle::CheckUpdates),
             Row::Panel => Some(Toggle::Panel),
             Row::TabTrack => Some(Toggle::TabTrack),
             Row::IconTiles => Some(Toggle::IconTiles),

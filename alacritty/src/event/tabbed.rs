@@ -12,6 +12,8 @@ use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::WindowId;
 
+use alacritty_terminal::event::Event as TerminalEvent;
+
 use crate::cli::{Options as CliOptions, WindowOptions};
 use crate::config::tabbed::RestoreSession;
 use crate::event::{Event, EventType, Processor};
@@ -55,6 +57,7 @@ impl Processor {
             event_loop.exit();
             return Ok(());
         }
+        tabs::update::start(&self.proxy, self.config.tabbed.check_for_updates);
         // The windows of the last session, when it is restored.
         let mut saved = restore::take(&self.config, &self.cli_options).into_iter();
         let first = saved.next();
@@ -134,7 +137,18 @@ impl Processor {
 
     /// Hand the events of the terminals of other panes than the live ones to their panes,
     /// returning those left for the processor.
-    pub(super) fn route(&mut self, event: Event) -> Option<Event> {
+    ///
+    /// A wakeup for no window tells of the update's state, which every window shows; once an
+    /// update is installed, Alacritty quits for the new version to start.
+    pub(super) fn route(&mut self, event_loop: &ActiveEventLoop, event: Event) -> Option<Event> {
+        if let (EventType::Terminal(TerminalEvent::Wakeup), None) =
+            (&event.payload, event.window_id)
+        {
+            if tabs::update::changed(&mut self.windows) {
+                event_loop.exit();
+            }
+            return None;
+        }
         // A pane's icon follows the program running in it, looked at a moment after its output.
         match (&event.payload, event.window_id) {
             (EventType::Terminal(_), Some(id)) => {

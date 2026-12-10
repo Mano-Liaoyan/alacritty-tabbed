@@ -305,7 +305,7 @@ impl ApplicationHandler<Event> for Processor {
         }
 
         // tabbed: the events of terminals in other panes go to their panes.
-        let Some(event) = self.route(event) else { return };
+        let Some(event) = self.route(event_loop, event) else { return };
 
         // Handle events which don't mandate the WindowId.
         match (event.payload, event.window_id.as_ref()) {

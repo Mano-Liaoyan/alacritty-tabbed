@@ -175,6 +175,25 @@ pub fn pin(angle: f32, fill: f32) -> Arc<Image> {
     pin.clone()
 }
 
+/// Two arrows chasing each other round a circle, in one color to tint, for the button that
+/// updates Alacritty Tabbed: drawn in a 24 unit square with the pushpin's line, to sit beside it,
+/// and solid heads that stay clear at its size.
+pub fn update() -> Arc<Image> {
+    static UPDATE: OnceLock<Arc<Image>> = OnceLock::new();
+    UPDATE
+        .get_or_init(|| {
+            let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+<g fill="none" stroke="#000" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+<path d="M4.61 13.3A7.5 7.5 0 0 1 16.3 5.86"/>
+<path d="M19.39 10.7A7.5 7.5 0 0 1 7.7 18.14"/>
+<path fill="#000" stroke-width="1" d="M17.69 3.17L19.09 7.81L14.25 8.08Z"/>
+<path fill="#000" stroke-width="1" d="M6.31 20.83L4.91 16.19L9.75 15.92Z"/>
+</g></svg>"##;
+            Image::svg(svg.as_bytes(), true).expect("invalid update arrows")
+        })
+        .clone()
+}
+
 /// A shield, in one color to tint, for what runs as administrator: an outline, or `filled` where
 /// it is small.
 ///
