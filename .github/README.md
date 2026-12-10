@@ -55,7 +55,7 @@ Download the build for your system from the
 | Linux | `Alacritty-Tabbed-…-linux-x86_64.tar.gz` |
 
 The builds are not signed by Apple or Microsoft, so macOS and Windows may warn the first
-time you open them.
+time you open them. Once installed, Alacritty Tabbed [updates itself](#updates).
 
 To build it yourself, follow upstream's [INSTALL.md](../INSTALL.md), with two differences:
 
@@ -175,7 +175,7 @@ the profiles. Together the pages cover every option of `alacritty(5)` that holds
 
 | Page | Covers |
 | --- | --- |
-| General | Startup (session restore, startup mode, window size and position, working directory), behaviour, live reload, IPC socket, imports, environment |
+| General | Startup (session restore, startup mode, window size and position, working directory), behaviour, updates, live reload, IPC socket, imports, environment |
 | Window | Title, class, level, decorations, opacity, blur, padding |
 | Appearance | The fork's look: corners, terminal panel, pane gap and highlight, interface font, tab track, icon tiles, logo |
 | Font | Family, styles, size, spacing, rendering |
@@ -223,6 +223,29 @@ with `-e`, `--working-directory`, `--hold` or daemon mode).
 
 All of these are under **Appearance** in the settings, and apply live.
 
+### Updates
+
+A release build looks for a newer release on GitHub a few seconds after it starts and
+once a day after. When there is one, two arrows in a circle show left of the pin. Click
+it, or **Update** under **General → Updates** in the settings, and Alacritty Tabbed
+downloads that release, installs it and restarts. Quitting saves the session as usual,
+so with [session restore](#session-restore) on, the windows and tabs come back. Programs
+still running in panes end with it.
+
+| Installed from | The update |
+| --- | --- |
+| The Windows installer | Runs the new installer, which asks to run as administrator |
+| The portable Windows `.exe` | Replaces the `.exe`, keeping its name |
+| The macOS `.dmg` | Replaces the application where it is, such as `/Applications` |
+| The Linux `.tar.gz` | Replaces the `alacritty` executable, when you can write to its directory |
+
+Elsewhere, such as an `alacritty` in a system directory, the button opens the release's
+page instead. **Check now** looks at once. Turn **Check for updates** off, or set
+`check_for_updates = false`, so Alacritty Tabbed looks only when you ask.
+It uses the system's `curl`, which Windows 10 and later, macOS and Linux distributions
+ship. A build from source has no release to compare with: it never looks, and its
+**Releases** button opens the releases page.
+
 ## Keyboard and mouse
 
 | Windows, Linux | macOS | Action |
@@ -266,6 +289,7 @@ pane_highlight = "#ff9500" # The focused pane's border; leave out for the termin
 pin_tab_bar = true         # false: the tab bar slides in at the top edge.
 wheel_zoom = true          # Ctrl+wheel (⌘+wheel on macOS) sizes the focused pane's text.
 restore_session = "off"    # "off", "layout", or "text" for layout and text.
+check_for_updates = true   # false: look for a newer release only when asked.
 
 [tabbed.ui_font]
 family = ""                # Empty picks the system's interface font.

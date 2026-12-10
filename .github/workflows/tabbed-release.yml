@@ -17,6 +17,10 @@ on:
 env:
   CARGO_TERM_COLOR: always
   NAME: Alacritty-Tabbed-${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+  # The release a build is of, which it compares with the latest to offer updates, and where it
+  # looks for them. Builds of other refs have no release, and do not look.
+  ALACRITTY_TABBED_RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+  ALACRITTY_TABBED_REPOSITORY: ${{ github.repository }}
 
 jobs:
   linux:

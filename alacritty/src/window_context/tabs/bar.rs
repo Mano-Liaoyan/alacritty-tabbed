@@ -28,7 +28,7 @@ use super::anim::{Curve, Tween};
 use super::dnd::{Source, Target};
 use super::paint::{self, BLACK, Image, Layer, Palette, Rect, WHITE, mix};
 use super::text::UiFont;
-use super::{Frame, Pane, Tab, Tabs, confirm, context, icons, panes, peek, rename};
+use super::{Frame, Pane, Tab, Tabs, confirm, context, icons, panes, peek, rename, update};
 
 /// Height of the bar in logical pixels, on every platform.
 pub const BAR: f32 = 48.;
@@ -109,6 +109,8 @@ pub enum Hit {
     Settings,
     /// Pins the bar, or lets it slide in only when the pointer nears it.
     Pin,
+    /// Installs the newer release, while there is one.
+    Update,
     Previous,
     Next,
     Minimize,
@@ -182,6 +184,9 @@ impl Layout {
             if mac || cfg!(windows) { margin } else { margin - (caption / 2. - px(CONTROL_DOT)) };
         let controls = width - trailing - if mac { 0. } else { 3. * caption };
         let [pin, settings] = ends(controls, scale);
+        // While a newer release waits, its button comes before the pin.
+        let update = update::status().offered().then_some(pin - control);
+        let end = update.unwrap_or(pin);
 
         // The bar's first thing, the logo, its names, the track or else the first tab, begins at
         // the edge of the panes' cards below, as the window's controls end at it on the right.
@@ -210,7 +215,7 @@ impl Layout {
         let inner = if on_track { pad } else { 0. };
 
         let min_tab = px(124.);
-        let available = pin - px(48.) - brand - 2. * inner - px(6.) - control - chevron;
+        let available = end - px(48.) - brand - 2. * inner - px(6.) - control - chevron;
         let overflow = count as f32 > (available / min_tab).floor().max(1.);
         let available = (available - if overflow { 2. * nav + px(6.) } else { 0. }).max(1.);
         let capacity = ((available / min_tab) as usize).max(1);
@@ -235,6 +240,9 @@ impl Layout {
         }
         buttons.push((Hit::New, button(x, control)));
         buttons.push((Hit::Menu, button(x + control, chevron)));
+        if let Some(update) = update {
+            buttons.push((Hit::Update, button(update, control)));
+        }
         buttons.push((Hit::Pin, button(pin, control)));
         buttons.push((Hit::Settings, button(settings, control)));
         if !mac {
@@ -544,6 +552,7 @@ fn tooltip(hit: Hit, pinned: bool) -> Option<&'static str> {
     match hit {
         Hit::Pin if pinned => Some("Unpin tab bar"),
         Hit::Pin => Some("Pin tab bar"),
+        Hit::Update => update::status().tooltip(),
         _ => None,
     }
 }
@@ -1310,6 +1319,10 @@ impl Tabs {
                     Hit::Next => (4., &[[-0.5, -1., 0.5, 0.], [0.5, 0., -0.5, 1.]]),
                     // A pushpin, upright and solid while pinned, laid over as an outline while not,
                     // turning and filling between them.
+                    // Two arrows round a circle, as large as the pushpin beside it.
+                    Hit::Update => {
+                        return layer.image(rect.square(px(20.)), &icons::update(), color);
+                    },
                     Hit::Pin => {
                         let pinned = self.bar_effects.pin(now);
                         let pin = icons::pin(45. * (1. - pinned), pinned);

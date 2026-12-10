@@ -42,6 +42,7 @@ mod split;
 mod tear;
 mod text;
 mod text_size;
+pub mod update;
 
 #[cfg(target_os = "macos")]
 pub mod app_name;
@@ -788,6 +789,7 @@ pub fn launch(config: &UiConfig, options: &WindowOptions, pty: &mut PtyOptions, 
 
 /// Pad the terminals again right after a new configuration replaced the padded one.
 pub fn reconfigure(ctx: &mut WindowContext, config: &Rc<UiConfig>) {
+    update::set_auto(config.tabbed.check_for_updates);
     sync(ctx, config, false);
 }
 
@@ -1683,6 +1685,7 @@ fn click(
         },
         (Hit::Settings, MouseButton::Left) => open_settings(ctx, config, proxy, Page::General),
         (Hit::Pin, MouseButton::Left) => toggle_pin(config, proxy),
+        (Hit::Update, MouseButton::Left) => update::press(),
         (Hit::Previous, MouseButton::Left) => run(ctx, Command::Previous, config, proxy),
         (Hit::Next, MouseButton::Left) => run(ctx, Command::Next, config, proxy),
         (Hit::Minimize, MouseButton::Left) => ctx.display.window.set_minimized(true),

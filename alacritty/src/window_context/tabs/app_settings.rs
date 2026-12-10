@@ -41,6 +41,8 @@ pub struct AppSettings {
     pub restore_session: RestoreSession,
     /// The logo and names at the left of the tab bar.
     pub brand: Brand,
+    /// Whether to look for a newer release at start and once a day.
+    pub check_for_updates: bool,
     /// Alacritty's own settings, under its own keys, as [`upstream::KEYS`] lists them.
     pub upstream: Vec<upstream::State>,
 }
@@ -62,6 +64,7 @@ impl AppSettings {
             wheel_zoom: window.wheel_zoom,
             restore_session: window.restore_session,
             brand: window.brand.clone(),
+            check_for_updates: window.check_for_updates,
             upstream: upstream::read(config),
         }
     }
@@ -128,6 +131,9 @@ impl AppSettings {
         }
         if self.wheel_zoom != before.wheel_zoom {
             tabbed["wheel_zoom"] = value(self.wheel_zoom);
+        }
+        if self.check_for_updates != before.check_for_updates {
+            tabbed["check_for_updates"] = value(self.check_for_updates);
         }
         if self.restore_session != before.restore_session {
             let restore = match self.restore_session {
@@ -286,6 +292,7 @@ mod tests {
             wheel_zoom: true,
             restore_session: RestoreSession::Off,
             brand: Brand::default(),
+            check_for_updates: true,
             upstream: upstream::read(&UiConfig::default()),
         }
     }
