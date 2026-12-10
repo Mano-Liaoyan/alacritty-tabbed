@@ -1899,7 +1899,8 @@ pub fn split(
     // The new shell starts where the focused one is.
     let reported = ctx.terminal.lock().tabbed.reported_directory.clone();
     #[cfg(not(windows))]
-    let process = || crate::daemon::foreground_process_path(ctx.master_fd, ctx.shell_pid).ok();
+    let process =
+        || alacritty_terminal::tty::foreground_process_path(ctx.master_fd, ctx.shell_pid).ok();
     #[cfg(windows)]
     let command = profile.as_ref().map(|profile| profile.command.clone());
     #[cfg(windows)]
